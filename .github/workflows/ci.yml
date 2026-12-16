@@ -50,5 +50,7 @@ jobs:
       - name: Validate library, clean package consumer and resource workloads
         shell: bash
         run: |
+          # The job container sees the runner-owned checkout after actions/checkout restores HOME.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
           dotnet tool install --tool-path "$RUNNER_TEMP/powershell" PowerShell --version 7.6.2 --configfile NuGet.config
           "$RUNNER_TEMP/powershell/pwsh" -NoProfile -File ./build/Validate.ps1 -MeasureResources
