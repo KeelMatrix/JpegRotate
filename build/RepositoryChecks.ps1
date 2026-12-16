@@ -9,14 +9,32 @@ function Invoke-Checked {
     if ($result -ne 0) { throw "$Executable failed with exit code $result." }
 }
 
+function Assert-ReadmeInstall {
+    param([string] $Content, [string] $Version, [switch] $Development)
+
+    $heading = if ($Development) { '## Installation (Coming Soon)' } else { '## Install' }
+    $sections = [regex]::Matches($Content, "(?ms)^$([regex]::Escape($heading))[ \t]*\r?\n(.*?)(?=^## |\z)")
+    $command = "dotnet add package KeelMatrix.JpegRotate --version $Version"
+    $packageCommand = '(?im)^[ \t]*dotnet[ \t]+(?:add[ \t]+package|package[ \t]+add)[ \t]+'
+    $commands = [regex]::Matches($Content, $packageCommand + 'KeelMatrix\.JpegRotate(?=[ \t]|$)[^\r\n]*')
+    $install = @()
+    if ($sections.Count -eq 1) {
+        $install = @([regex]::Matches($sections[0].Groups[1].Value, $packageCommand + '[^\r\n]+'))
+    }
+    if ($sections.Count -ne 1 -or $install.Count -ne 1 -or $install[0].Value.Trim() -cne $command -or
+        @($commands | Where-Object { $_.Value.Trim() -cne $command }).Count -ne 0) {
+        throw "Document the exact package install command under '$heading' and keep all install versions consistent."
+    }
+}
+
 function Assert-ReleaseReadme {
     param([string] $Content, [string] $Version)
 
-    if ($Content -match '(?im)active development|has not yet\s+>\s*been released|Status[-: ]+Unreleased|installation\s*\(coming soon\)' -or
-        $Content -cnotmatch '(?m)^## Install\s*$' -or
-        $Content -cnotmatch "(?m)^dotnet add package KeelMatrix\.JpegRotate --version $([regex]::Escape($Version))\s*$") {
-        throw 'Finalize the first-release README and its installation version before publishing.'
+    if ($Content -match '(?im)active development|has not yet\s+>\s*been released|Status[-: ]+Unreleased|installation\s*\(coming soon\)') {
+        throw 'Finalize the first-release README before publishing.'
     }
+
+    Assert-ReadmeInstall $Content $Version
 }
 
 function Assert-ReleaseChangelog {
@@ -26,12 +44,14 @@ function Assert-ReleaseChangelog {
         throw 'The tag must be a canonical v-prefixed release version matching the package.'
     }
 
+    $target = [regex]::Escape($Version)
+    $headingsForVersion = [regex]::Matches($Text, "(?m)^##[ \t]+\[$target\](?=[ \t\r]|$)")
     $match = [regex]::Match($Text, "(?ms)^## \[$([regex]::Escape($Version))\] - (\d{4}-\d{2}-\d{2})\r?\n(.*?)(?=^## |\z)")
     $date = [DateTime]::MinValue
-    if (!$match.Success -or ![DateTime]::TryParseExact($match.Groups[1].Value, 'yyyy-MM-dd',
+    if ($headingsForVersion.Count -ne 1 -or !$match.Success -or ![DateTime]::TryParseExact($match.Groups[1].Value, 'yyyy-MM-dd',
             [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref] $date) -or
         $date.Date -gt [DateTime]::UtcNow.Date) {
-        throw 'CHANGELOG.md must contain a dated entry for the intended release.'
+        throw 'CHANGELOG.md must contain exactly one dated entry for the intended release.'
     }
 
     $entry = $match.Groups[2].Value
@@ -66,12 +86,21 @@ function Test-ValidationGuards {
 
     $good = "# Changelog`n`n## [$Version] - 2000-01-01`n`n### Added`n`n- Rotate aligned JPEGs.`n"
     Assert-ReleaseChangelog $good $Version "v$Version"
+    Assert-Rejected { Assert-ReleaseChangelog "$good`n$good" $Version "v$Version" } 'duplicate dated entries'
+    Assert-Rejected { Assert-ReleaseChangelog "$good`n## [$Version]`n- Rotate JPEGs." $Version "v$Version" } 'a second undated entry'
+    Assert-Rejected { Assert-ReleaseChangelog ($good.Replace(' - 2000-01-01', '')) $Version "v$Version" } 'an undated entry'
     Assert-Rejected { Assert-ReleaseChangelog "## [Unreleased]`n- Rotate JPEGs." $Version "v$Version" } 'an unreleased changelog'
     Assert-Rejected { Assert-ReleaseChangelog $good $Version 'v9.0.0' } 'a mismatched tag'
     Assert-Rejected { Assert-ReleaseChangelog ($good.Replace('2000-01-01', '2000-02-30')) $Version "v$Version" } 'an invalid date'
     Assert-Rejected { Assert-ReleaseChangelog ($good.Replace('Rotate aligned', 'Now rotate aligned')) $Version "v$Version" } 'unpublished transition wording'
     $readme = "# Package`n`n## Install`n`ndotnet add package KeelMatrix.JpegRotate --version $Version`n"
     Assert-ReleaseReadme $readme $Version
+    $stale = $readme.Replace("--version $Version", '--version 9.0.0')
+    $example = "## Examples`n`ndotnet add package KeelMatrix.JpegRotate --version $Version"
+    Assert-Rejected { Assert-ReleaseReadme "$stale`n$example" $Version } 'a stale primary install with a correct example'
+    Assert-Rejected { Assert-ReleaseReadme "$($readme.Replace('KeelMatrix.JpegRotate', 'Other.Package'))`n$example" $Version } 'the wrong primary package with a correct example'
+    Assert-Rejected { Assert-ReleaseReadme "$readme`n$($example.Replace($Version, '9.0.0'))" $Version } 'mixed install versions'
+    Assert-Rejected { Assert-ReleaseReadme "$readme`n$readme" $Version } 'duplicate install sections'
     foreach ($marker in @('This project is currently under active development', '![Status: Unreleased](badge)',
             '## Installation (Coming Soon)')) {
         Assert-Rejected { Assert-ReleaseReadme "$readme`n$marker" $Version } $marker

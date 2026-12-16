@@ -40,9 +40,13 @@ try {
     $sha = (Invoke-Checked git @('rev-parse', 'HEAD')).Trim()
     if ($ReleaseTag) {
         Assert-ReleaseChangelog (Get-Content -LiteralPath 'CHANGELOG.md' -Raw) $project.PackageVersion $ReleaseTag
-        Assert-ReleaseReadme (Get-Content -LiteralPath 'README.md' -Raw) $project.PackageVersion
-        Assert-Icon (Join-Path $root 'icon.png')
     }
+    foreach ($readme in 'README.md', 'src/KeelMatrix.JpegRotate/README.md') {
+        $content = Get-Content -LiteralPath $readme -Raw
+        if ($ReleaseTag) { Assert-ReleaseReadme $content $project.PackageVersion }
+        else { Assert-ReadmeInstall $content $project.PackageVersion -Development }
+    }
+    if ($ReleaseTag) { Assert-Icon (Join-Path $root 'icon.png') }
     Test-ValidationGuards $root $scratch $project.PackageVersion
     Invoke-Checked dotnet @('--info')
     Invoke-Checked dotnet @('restore', $solution, '--locked-mode', '--configfile', (Join-Path $root 'NuGet.config'))

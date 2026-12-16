@@ -22,10 +22,10 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="$(MSBuildProjectDirectory)/../../icon.png" Pack="true" PackagePath="/" Condition="Exists('$(MSBuildProjectDirectory)/../../icon.png')" />
-    <None Include="../../README.md;../../LICENSE;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
-    <PackageReference Include="BitMiracle.LibJpeg.NET" Version="[1.5.324]" />
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="[11.0.100]" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="[3.3.4]" PrivateAssets="all" />
-    <AdditionalFiles Include="PublicAPI.Shipped.txt;PublicAPI.Unshipped.txt" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="BitMiracle.LibJpeg.NET" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
 </Project>

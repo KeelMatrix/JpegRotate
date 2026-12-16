@@ -56,6 +56,12 @@ function Test-Consumer {
             throw 'The documented quick start did not produce the expected image.'
         }
         Write-Host "Documented sample: $output"
+        $outputHash = (Get-FileHash -LiteralPath 'rotated.jpg').Hash
+        & dotnet run --project Rotate.csproj -c Release --no-build *> (Join-Path $Scratch 'sample-existing-output.log')
+        if ($LASTEXITCODE -eq 0 -or (Get-FileHash -LiteralPath 'rotated.jpg').Hash -cne $outputHash) {
+            throw 'The sample must refuse to overwrite an existing output.'
+        }
+        Write-Host 'Sample refused to overwrite existing output.'
 
         Copy-Item -LiteralPath (Join-Path $Root 'tests/PackagedConsumer/Program.cs') -Destination 'Program.cs'
         Invoke-Checked dotnet @('build', 'Rotate.csproj', '-c', 'Release', '--no-restore', '--no-incremental')

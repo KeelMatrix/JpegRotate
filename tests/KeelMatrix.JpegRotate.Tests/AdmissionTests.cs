@@ -86,7 +86,7 @@ public sealed class AdmissionTests
     }
 
     [Fact]
-    public void CodecWarningBecomesSanitizedCorruptionError()
+    public void TruncatedEntropyDoesNotExposeMetadata()
     {
         var source = RotationTests.Fixture("420-baseline");
         var headerEnd = Find(source, 0xda) + 14;

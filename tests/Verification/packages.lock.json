@@ -1,17 +1,18 @@
 {
-  "version": 1,
+  "version": 2,
   "dependencies": {
     "net10.0": {
-      "BitMiracle.LibJpeg.NET": {
-        "type": "Transitive",
-        "resolved": "1.5.324",
-        "contentHash": "2lcsK3+JwJueFIOdii/Dz8bFI2OOWHFn1m1co050CPr6yBdQhAhO5Nq/zsj4f/oj7TBo29T7k0qHMsUJzgKJiw=="
-      },
       "keelmatrix.jpegrotate": {
         "type": "Project",
         "dependencies": {
           "BitMiracle.LibJpeg.NET": "[1.5.324, 1.5.324]"
         }
+      },
+      "BitMiracle.LibJpeg.NET": {
+        "type": "CentralTransitive",
+        "requested": "[1.5.324, 1.5.324]",
+        "resolved": "1.5.324",
+        "contentHash": "2lcsK3+JwJueFIOdii/Dz8bFI2OOWHFn1m1co050CPr6yBdQhAhO5Nq/zsj4f/oj7TBo29T7k0qHMsUJzgKJiw=="
       }
     }
   }

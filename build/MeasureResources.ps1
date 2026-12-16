@@ -1,27 +1,57 @@
+function Assert-MonitorLimits {
+    param([double] $ElapsedSeconds, [long] $PeakBytes, [double] $Seconds, [long] $MaxWorkingBytes)
+
+    if ($ElapsedSeconds -gt $Seconds -or $PeakBytes -gt $MaxWorkingBytes) {
+        throw "Verification exceeded its time or observed working-set limit (elapsed $ElapsedSeconds s, observed peak $PeakBytes bytes)."
+    }
+}
+
 function Invoke-Monitored {
-    param([string[]] $Arguments, [int] $Seconds, [long] $MaxWorkingBytes)
+    param([string[]] $Arguments, [double] $Seconds, [long] $MaxWorkingBytes)
 
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
     foreach ($argument in $Arguments) { [void]$start.ArgumentList.Add($argument) }
     Write-Host ">> dotnet $($Arguments -join ' ')"
-    $process = [Diagnostics.Process]::Start($start)
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $peak = 0L
+    $process = [Diagnostics.Process]::Start($start)
+    $sampledPeak = 0L
     try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
         while (!$process.WaitForExit(30)) {
             $process.Refresh()
-            if (!$process.HasExited) { $peak = [Math]::Max($peak, $process.WorkingSet64) }
-            if ($watch.Elapsed.TotalSeconds -gt $Seconds -or $peak -gt $MaxWorkingBytes) {
-                throw 'Verification exceeded its external timeout or working-set ceiling.'
+            if (!$process.HasExited) {
+                try { $sampledPeak = [Math]::Max($sampledPeak, $process.WorkingSet64) }
+                catch [InvalidOperationException] { if (!$process.HasExited) { throw } }
             }
+            Assert-MonitorLimits $watch.Elapsed.TotalSeconds $sampledPeak $Seconds $MaxWorkingBytes
         }
+
+        $watch.Stop()
         if ($process.ExitCode -ne 0) { throw "Verification process exited with code $($process.ExitCode)." }
-        Write-Host "<< External elapsed=$($watch.Elapsed.TotalSeconds.ToString('F3'))s peak sampled working bytes=$peak"
+        Assert-MonitorLimits $watch.Elapsed.TotalSeconds $sampledPeak $Seconds $MaxWorkingBytes
+        if (!$stdout.Wait(1000)) { throw 'Verification output did not close after the worker exited.' }
+        $lines = @($stdout.Result.TrimEnd() -split '\r?\n')
+        $report = $lines[-1] | ConvertFrom-Json -AsHashtable
+        $workerPeak = $report['peakWorkingBytes']
+        if (($workerPeak -isnot [long] -and $workerPeak -isnot [int]) -or $workerPeak -le 0) {
+            throw 'Verification did not report a valid process peak working set.'
+        }
+
+        Assert-MonitorLimits $watch.Elapsed.TotalSeconds ([Math]::Max($sampledPeak, $workerPeak)) $Seconds $MaxWorkingBytes
+        Write-Host ($lines -join "`n")
+        Write-Host "<< External elapsed=$($watch.Elapsed.TotalSeconds.ToString('F3'))s peak sampled working bytes=$sampledPeak worker peak working bytes=$workerPeak"
     }
     finally {
-        if (!$process.HasExited) { $process.Kill($true); $process.WaitForExit() }
-        $process.Dispose()
+        try {
+            if (!$process.HasExited) {
+                try { $process.Kill($true) }
+                catch [InvalidOperationException] { if (!$process.HasExited) { throw } }
+                if (!$process.WaitForExit(5000)) { throw 'Verification did not exit after termination.' }
+            }
+        }
+        finally { $process.Dispose() }
     }
 }
 

@@ -1,6 +1,6 @@
 namespace KeelMatrix.JpegRotate;
 
-/// <summary>Per-call resource limits. Each setting can be lowered from its initial value.</summary>
+/// <summary>Per-call resource limits. Each setting accepts a positive value up to its default.</summary>
 public sealed record JpegRotationLimits
 {
     internal static JpegRotationLimits Default { get; } = new();

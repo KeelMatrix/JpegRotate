@@ -112,6 +112,10 @@ switch (args)
         }
 
         Console.WriteLine($"Mutation corpus: {accepted} accepted, {refused} refused.");
+        using (var process = Process.GetCurrentProcess())
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { peakWorkingBytes = process.PeakWorkingSet64 }));
+        }
         break;
 
     default:

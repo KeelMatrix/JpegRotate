@@ -44,6 +44,6 @@ public sealed class JpegRotationResult
     public int Height { get; }
     /// <summary>Gets the output sampling factors as a named profile.</summary>
     public JpegSampling Sampling { get; }
-    /// <summary>Gets whether all input ICC chunks were present and preserved.</summary>
+    /// <summary>Gets true when the input ICC profile was preserved, or false when the input had no ICC profile.</summary>
     public bool IccProfilePreserved { get; }
 }

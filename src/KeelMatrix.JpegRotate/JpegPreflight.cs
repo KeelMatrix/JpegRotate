@@ -41,6 +41,10 @@ internal ref struct JpegPreflight(
     private int _iccCount;
     private long _iccBytes;
     private int _restartInterval;
+    private readonly JpegHuffmanTable?[] _huffman = new JpegHuffmanTable?[8];
+    private readonly byte[] _successiveBits = new byte[3 * 64];
+    private ulong[][]? _nonzeroAc;
+    private bool _needsProgressiveFrame;
 
     internal static JpegFrame Read(ReadOnlySpan<byte> data, JpegRotationLimits limits, CancellationToken token)
         => new JpegPreflight(data, limits, token).ReadImage();
@@ -50,19 +54,20 @@ internal ref struct JpegPreflight(
         Require(_source.Length <= limits.MaxInputBytes, JpegRotationError.ResourceLimitExceeded);
         Require(_source.Length >= 2 && _source[0] == 0xff && _source[1] == 0xd8);
         CheckHeaderLength(_position);
-        var inEntropy = false;
+        var tablesPending = false;
         while (true)
         {
-            var marker = inEntropy ? ReadEntropy() : ReadMarker();
+            var marker = ReadMarker();
             cancellationToken.ThrowIfCancellationRequested();
             Require(++_markers <= limits.MaxMarkers, JpegRotationError.ResourceLimitExceeded);
             CheckHeaderLength(_position);
-            inEntropy = false;
 
             switch (marker)
             {
                 case 0xd9:
-                    Require(_scans > 0 && _position == _source.Length);
+                    Require(_scans > 0 && !tablesPending && _position == _source.Length);
+                    Require(!_progressive || (_successiveBits[0] != 0 &&
+                        _successiveBits[64] != 0 && _successiveBits[128] != 0));
                     return new JpegFrame(_width, _height, _horizontal, _vertical, _frameOffset,
                         _headerLength, _densityUnit, _densityX, _densityY, _iccChunks);
                 case 0xc0:
@@ -76,12 +81,14 @@ internal ref struct JpegPreflight(
                     ReadQuantizers(ReadSegment());
                     break;
                 case 0xc4:
-                    CheckHuffmanTables(ReadSegment());
+                    ReadHuffmanTables(ReadSegment());
+                    tablesPending = true;
                     break;
                 case 0xdd:
                     var interval = ReadSegment();
                     Require(interval.Length == 2);
                     _restartInterval = BinaryPrimitives.ReadUInt16BigEndian(interval);
+                    tablesPending = true;
                     break;
                 case 0xda:
                     var scan = ReadSegment();
@@ -91,8 +98,8 @@ internal ref struct JpegPreflight(
                     }
 
                     Require(++_scans <= limits.MaxScans, JpegRotationError.ResourceLimitExceeded);
-                    CheckScan(scan);
-                    inEntropy = true;
+                    ReadScan(scan);
+                    tablesPending = false;
                     break;
                 case >= 0xe0 and <= 0xef:
                 case 0xfe:
@@ -137,6 +144,7 @@ internal ref struct JpegPreflight(
         Require(_width % mcuWidth == 0 && _height % mcuHeight == 0, JpegRotationError.ImperfectTransform);
         var blocks = CountBlocks();
         Require(blocks <= limits.MaxCoefficientBlocks, JpegRotationError.ResourceLimitExceeded);
+        Require(progressive || !_needsProgressiveFrame);
         _progressive = progressive;
     }
 
@@ -154,7 +162,7 @@ internal ref struct JpegPreflight(
         }
     }
 
-    private static void CheckHuffmanTables(ReadOnlySpan<byte> segment)
+    private void ReadHuffmanTables(ReadOnlySpan<byte> segment)
     {
         Require(!segment.IsEmpty);
         while (!segment.IsEmpty)
@@ -170,29 +178,79 @@ internal ref struct JpegPreflight(
             }
 
             Require(count is > 0 and <= 256 && count <= segment.Length - 17);
+            var destination = segment[0] & 15;
+            var isAc = (segment[0] >> 4) == 1;
+            var values = segment.Slice(17, count);
+            _needsProgressiveFrame |= destination > 1;
+            foreach (var value in values)
+            {
+                if (isAc)
+                {
+                    var size = value & 15;
+                    Require(size <= 10);
+                    _needsProgressiveFrame |= size == 0 && value is not (0x00 or 0xf0);
+                }
+                else
+                {
+                    Require(value <= 11);
+                }
+            }
+
+            Require(_frameOffset == 0 || _progressive || !_needsProgressiveFrame);
+            _huffman[(isAc ? 4 : 0) + destination] = new JpegHuffmanTable(segment.Slice(1, 16), values);
             segment = segment[(17 + count)..];
         }
     }
 
-    private void CheckScan(ReadOnlySpan<byte> scan)
+    private void ReadScan(ReadOnlySpan<byte> scan)
     {
         Require(_frameOffset != 0 && scan.Length >= 1);
         var components = scan[0];
         Require(components is >= 1 and <= 3 && scan.Length == 4 + 2 * components);
         Require((_tableMask & _usedTables) == _usedTables);
-        var selected = 0;
-        for (var index = 1; index < 1 + 2 * components; index += 2)
-        {
-            var id = scan[index];
-            Require(id is >= 1 and <= 3 && (selected & (1 << id)) == 0);
-            Require((scan[index + 1] >> 4) <= 3 && (scan[index + 1] & 15) <= 3);
-            selected |= 1 << id;
-        }
 
-        if (!_progressive)
+        var first = scan[^3];
+        var last = scan[^2];
+        var high = scan[^1] >> 4;
+        var low = scan[^1] & 15;
+        if (_progressive)
+        {
+            Require(first == 0 ? last == 0 : components == 1 && first <= last && last <= 63);
+            Require(low <= 13 && (high == 0 || high == low + 1 && high <= 13));
+        }
+        else
         {
             Require(_scans == 1 && components == 3, JpegRotationError.UnsupportedEncoding);
-            Require(scan[^3] == 0 && scan[^2] == 63 && scan[^1] == 0);
+            Require(first == 0 && last == 63 && scan[^1] == 0);
+        }
+
+        Span<byte> ids = stackalloc byte[3];
+        var previousId = 0;
+        for (var component = 0; component < components; component++)
+        {
+            var id = scan[1 + 2 * component];
+            Require(id > previousId && id <= 3);
+            ids[component] = id;
+            previousId = id;
+
+            var tables = scan[2 + 2 * component];
+            var dc = tables >> 4;
+            var ac = tables & 15;
+            var maxDestination = _progressive ? 3 : 1;
+            Require(dc <= maxDestination && ac <= maxDestination);
+            Require((first != 0 || high != 0) || _huffman[dc] is not null);
+            Require((_progressive && first == 0) || _huffman[4 + ac] is not null);
+
+            if (_progressive)
+            {
+                var componentBits = _successiveBits.AsSpan(64 * (id - 1), 64);
+                Require(first == 0 || componentBits[0] != 0);
+                foreach (ref var bits in componentBits[first..(last + 1)])
+                {
+                    Require(bits == (high == 0 ? 0 : high + 1));
+                    bits = (byte)(low + 1);
+                }
+            }
         }
 
         if (_scans == 1)
@@ -202,6 +260,35 @@ internal ref struct JpegPreflight(
                 + 384L * CountBlocks() + 2L * _headerLength + 2L * _iccBytes);
             Require(workingBytes <= limits.MaxEstimatedWorkingBytes, JpegRotationError.ResourceLimitExceeded);
         }
+
+        var frameMcus = _width / (8 * _horizontal) * (_height / (8 * _vertical));
+        var lumaBlocks = _horizontal * _vertical;
+        var blocksPerMcu = components == 1 && ids[0] == 1 ? lumaBlocks : 1;
+        var mcuCount = frameMcus * blocksPerMcu;
+        var entropy = new JpegEntropyReader(_source, _position, cancellationToken);
+
+        if (_progressive && first != 0)
+        {
+            // Only AC refinement needs per-block history. One bit per frequency tracks whether
+            // a correction bit is present without materializing a coefficient grid.
+            _nonzeroAc ??= [new ulong[frameMcus * lumaBlocks], new ulong[frameMcus], new ulong[frameMcus]];
+            var table = _huffman[4 + (scan[2] & 15)]!;
+            var blocks = _nonzeroAc[ids[0] - 1];
+            entropy.ReadProgressiveAc(table, blocks, first, last, high != 0, _restartInterval);
+        }
+        else
+        {
+            Span<int> samples = stackalloc int[3];
+            for (var component = 0; component < components; component++)
+            {
+                samples[component] = components > 1 && ids[component] == 1 ? lumaBlocks : 1;
+            }
+
+            entropy.ReadDcOrSequential(_huffman, scan, samples[..components], mcuCount, _restartInterval,
+                _progressive, high != 0);
+        }
+
+        _position = entropy.EndPosition();
     }
 
     private long CountBlocks() => checked(
@@ -289,41 +376,6 @@ internal ref struct JpegPreflight(
             {
                 return chunk[code];
             }
-        }
-
-        throw new JpegRotationException(JpegRotationError.InvalidJpeg);
-    }
-
-    private int ReadEntropy()
-    {
-        var restart = 0;
-        while (_position < _source.Length)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var chunk = _source.Slice(_position, Math.Min(65_536, _source.Length - _position));
-            var marker = chunk.IndexOf((byte)0xff);
-            _position += marker < 0 ? chunk.Length : marker + 1;
-            if (marker < 0)
-            {
-                continue;
-            }
-
-            var codeStart = _position;
-            var code = ReadMarkerCode();
-            if (code == 0)
-            {
-                Require(_position == codeStart + 1);
-                continue;
-            }
-
-            if (code is >= 0xd0 and <= 0xd7)
-            {
-                Require(_restartInterval > 0 && code == 0xd0 + restart);
-                restart = (restart + 1) % 8;
-                continue;
-            }
-
-            return code;
         }
 
         throw new JpegRotationException(JpegRotationError.InvalidJpeg);

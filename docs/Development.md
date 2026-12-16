@@ -1,6 +1,6 @@
 # Development
 
-Use the SDK pinned by `global.json`, Git and PowerShell 7.6 or later. Restore uses NuGet.org and the checked-in project lock files.
+Use the SDK pinned by `global.json`, Git and PowerShell 7.6 or later. Restore uses NuGet.org and the checked-in project lock files. Shared dependency versions are set in `Directory.Packages.props`. The standalone sample pins the published package version in its own project so it also works outside the repository.
 
 ```powershell
 dotnet restore --locked-mode --configfile NuGet.config
@@ -10,7 +10,7 @@ pwsh -NoProfile -File ./build/Validate.ps1 -OutputDirectory ./artifacts/check
 
 Use a fresh output directory for each validation. The script runs locked restore, format and analyzer checks, Release tests, a bounded mutation process, dependency audit, archive and symbol checks, and a standalone NuGet consumer. Development validation can build an icon-free package when the root icon is absent. The normal package command and tagged validation require a root `icon.png`.
 
-On Linux x64, add `-MeasureResources` to reproduce the 4096×4096 4:4:4 and 2048×2048 progressive 4:2:0 workloads. This requires Python 3, `dpkg-deb` and access to the pinned libjpeg-turbo release. The native tool is used only for verification. The resource worker reports process peak working set and cumulative managed allocation separately. The controller enforces a 10-second wall-clock limit and 512 MiB working-set ceiling for each workload.
+On Linux x64, add `-MeasureResources` to reproduce the 4096×4096 4:4:4 and 2048×2048 progressive 4:2:0 workloads. This requires Python 3, `dpkg-deb` and access to the pinned libjpeg-turbo release. The native tool is used only for verification. The resource worker reports process peak working set and cumulative managed allocation separately. The workload gate fails above 10 seconds elapsed or 512 MiB observed working set. It uses the larger of the controller samples and the worker-reported process peak. The controller also stops a running worker when its elapsed time or sampled working set exceeds the applicable limit. Sampling and process termination have finite resolution. These measurements are regression checks and describe the verification process.
 
 The regular hosted Windows regression job uses Windows Server x64. Windows 11 x64 qualification requires a run on Windows 11 x64. The other qualification targets are Debian 13 x64 and macOS 15 arm64.
 
@@ -20,4 +20,4 @@ The small JPEG fixtures use deterministic synthetic pixel values and asymmetric 
 
 ## Release validation
 
-The release workflow validates source and package contents before authenticating. To check release inputs ahead of a tag, pass the intended tag to `./build/Validate.ps1 -ReleaseTag v0.1.0`. This command validates only. It requires finalized README and changelog text, the root icon and matching version metadata.
+The release workflow validates source and package contents before authenticating. To check release inputs ahead of a tag, pass the intended tag to `./build/Validate.ps1 -ReleaseTag v0.1.0`. This command validates only. It requires finalized installation instructions in both READMEs and exactly one dated changelog entry for the target version, the root icon and matching version metadata.

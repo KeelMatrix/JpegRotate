@@ -81,11 +81,14 @@ function Inspect-Package {
         }
 
         foreach ($name in 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
-            $text = Read-ZipText $package $name
-            if (($text -replace "\r\n", "`n") -cne
-                ([IO.File]::ReadAllText((Join-Path $Root $name)) -replace "\r\n", "`n")) {
-                throw "The packed $name differs from its repository source."
+            $inputPath = if ($name -ceq 'README.md') { "src/KeelMatrix.JpegRotate/$name" } else { $name }
+            $stream = $package.GetEntry($name).Open()
+            try { $embedded = (Get-FileHash -InputStream $stream).Hash }
+            finally { $stream.Dispose() }
+            if ($embedded -cne (Get-FileHash -LiteralPath (Join-Path $Root $inputPath)).Hash) {
+                throw "The packed $name differs from $inputPath."
             }
+            Write-Host "Packed $name SHA-256 $embedded"
         }
 
         if ($ForRelease) { Assert-ReleaseReadme (Read-ZipText $package 'README.md') $version }
