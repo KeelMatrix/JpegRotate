@@ -60,6 +60,8 @@ internal sealed class CappedJpegOutput(int limit) : Stream
         set => throw new NotSupportedException();
     }
 
+    internal bool WasLimitExceeded { get; private set; }
+
     internal byte[] ToArray() => _buffer.ToArray();
 
     public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
@@ -69,6 +71,7 @@ internal sealed class CappedJpegOutput(int limit) : Stream
         var end = checked(Position + buffer.Length);
         if (end > limit)
         {
+            WasLimitExceeded = true;
             throw new JpegRotationException(JpegRotationError.ResourceLimitExceeded);
         }
 

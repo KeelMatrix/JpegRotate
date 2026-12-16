@@ -29,7 +29,8 @@ internal static class CoefficientRotation
             throw new JpegRotationException(JpegRotationError.InvalidJpeg);
         }
 
-        var output = new jpeg_compress_struct(new StrictErrors());
+        using var outputStream = new CappedJpegOutput(outputLimit);
+        var output = new jpeg_compress_struct(new StrictErrors(outputStream));
         var quarterTurn = angle != JpegRotation.HalfTurn;
         if (quarterTurn)
         {
@@ -62,7 +63,6 @@ internal static class CoefficientRotation
         output.X_density = (short)(quarterTurn ? frame.DensityY : frame.DensityX);
         output.Y_density = (short)(quarterTurn ? frame.DensityX : frame.DensityY);
 
-        using var outputStream = new CappedJpegOutput(outputLimit);
         output.jpeg_stdio_dest(outputStream);
         output.jpeg_write_coefficients(rotated);
         token.ThrowIfCancellationRequested();
@@ -218,9 +218,11 @@ internal static class CoefficientRotation
         return target;
     }
 
-    private sealed class StrictErrors : jpeg_error_mgr
+    private sealed class StrictErrors(CappedJpegOutput? output = null) : jpeg_error_mgr
     {
-        public override void error_exit() => throw new JpegRotationException(JpegRotationError.InvalidJpeg);
+        // The codec converts write IOExceptions to its generic fatal callback.
+        public override void error_exit() => throw new JpegRotationException(output?.WasLimitExceeded == true
+            ? JpegRotationError.ResourceLimitExceeded : JpegRotationError.InvalidJpeg);
 
         public override void emit_message(int msg_level)
         {

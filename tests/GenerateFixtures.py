@@ -13,7 +13,7 @@ def encode(cjpeg, target, width, height, sampling, progressive, seed, quantizers
     if quantizers:
         args += ["-qtables", str(quantizers), "-qslots", "0,1,2"]
     else:
-        args += ["-quality", "95"]
+        args += ["-quality", "93"]
     if progressive:
         args += ["-progressive"]
     target.write_bytes(subprocess.run(args, input=ppm, stdout=subprocess.PIPE, check=True).stdout)

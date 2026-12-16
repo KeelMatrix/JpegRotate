@@ -5,6 +5,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="../../src/KeelMatrix.JpegRotate/KeelMatrix.JpegRotate.csproj" />
     <Using Include="Xunit" />
-    <None Include="../Fixtures/*.jpg" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Fixtures/*.jpg;../Fixtures/*.icc" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

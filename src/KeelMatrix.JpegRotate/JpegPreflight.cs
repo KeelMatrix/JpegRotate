@@ -214,6 +214,7 @@ internal ref struct JpegPreflight(
             case 0xe0:
                 Require(!_hasJfif && payload.Length >= 14 && payload.StartsWith("JFIF\0"u8) &&
                     payload[5] == 1 && payload[6] <= 2 && payload[7] <= 2 &&
+                    (payload[12] == 0) == (payload[13] == 0) &&
                     payload.Length == 14 + 3 * payload[12] * payload[13], JpegRotationError.UnsupportedMetadata);
                 _densityUnit = payload[7];
                 _densityX = BinaryPrimitives.ReadUInt16BigEndian(payload[8..]);
