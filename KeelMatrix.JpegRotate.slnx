@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/KeelMatrix.JpegRotate/KeelMatrix.JpegRotate.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/KeelMatrix.JpegRotate.Tests/KeelMatrix.JpegRotate.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>KeelMatrix.JpegRotate</PackageId>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Authors>KeelMatrix</Authors>
+    <Description>Rotate supported JPEGs by 90, 180 or 270 degrees without re-quantizing their DCT coefficients.</Description>
+    <PackageTags>jpeg;image-rotation;dct;managed;dotnet;keelmatrix-public-product;keelmatrix-primary</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/KeelMatrix/JpegRotate</RepositoryUrl>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon Condition="'$(AllowMissingPackageIcon)' != 'true' Or Exists('$(MSBuildProjectDirectory)/../../icon.png')">icon.png</PackageIcon>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildProjectDirectory)/../../icon.png" Pack="true" PackagePath="/" Condition="Exists('$(MSBuildProjectDirectory)/../../icon.png')" />
+    <None Include="../../README.md;../../LICENSE;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="BitMiracle.LibJpeg.NET" Version="[1.5.324]" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="[11.0.100]" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="[3.3.4]" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt;PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+</Project>
