@@ -14,3 +14,8 @@ artifacts/
 Thumbs.db
 __pycache__/
 /samples/Rotate/rotated.jpg
+*.nupkg
+*.snupkg
+.env
+.env.*
+coverage/

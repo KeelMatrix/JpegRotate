@@ -20,7 +20,7 @@ dotnet add package KeelMatrix.JpegRotate --version 0.1.0
 
 ## Rotate a JPEG
 
-Use [aligned.jpg](samples/Rotate/aligned.jpg) from the sample for a 32×48 input. This example produces a 48×32 baseline JPEG.
+Use [aligned.jpg](https://github.com/KeelMatrix/JpegRotate/blob/main/samples/Rotate/aligned.jpg) from the sample for a 32×48 input. This example produces a 48×32 baseline JPEG.
 
 ```csharp
 using KeelMatrix.JpegRotate;
@@ -75,4 +75,4 @@ Invalid options or angles throw `ArgumentOutOfRangeException`. A pre-cancelled t
 
 ## Runtime and privacy
 
-The library targets .NET 10 and uses BitMiracle.LibJpeg.NET 1.5.324. The qualification matrix targets Debian 13 x64, Windows 11 x64 and macOS 15 arm64. The library does no file I/O, process execution, network access or telemetry. Exceptions omit input bytes and metadata. See the [security policy](SECURITY.md) and [third-party notices](THIRD-PARTY-NOTICES.md).
+The library targets .NET 10 and uses BitMiracle.LibJpeg.NET 1.5.324. The qualification matrix targets Debian 13 x64, Windows 11 x64 and macOS 15 arm64. The library does no file I/O, process execution, network access or telemetry. Exceptions omit input bytes and metadata. See the [security policy](https://github.com/KeelMatrix/JpegRotate/blob/main/SECURITY.md) and [third-party notices](https://github.com/KeelMatrix/JpegRotate/blob/main/THIRD-PARTY-NOTICES.md).

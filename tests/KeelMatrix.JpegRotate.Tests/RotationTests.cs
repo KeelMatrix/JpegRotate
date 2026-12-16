@@ -59,6 +59,15 @@ public sealed class RotationTests
     }
 
     [Fact]
+    public void RestartIntervalsAreDecodedBeforeRotation()
+    {
+        var input = Fixture("420-restarts");
+        ReadOnlySpan<byte> firstRestart = [0xff, 0xd0];
+        Assert.True(input.AsSpan().IndexOf(firstRestart) >= 0);
+        Assert.Equal(Fixture("420-baseline-90"), JpegRotator.Rotate(input, JpegRotation.Clockwise90).Data);
+    }
+
+    [Fact]
     public async Task ConcurrentCallsHaveIndependentResults()
     {
         var source = Fixture("422v-progressive");

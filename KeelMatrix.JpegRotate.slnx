@@ -4,5 +4,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/KeelMatrix.JpegRotate.Tests/KeelMatrix.JpegRotate.Tests.csproj" />
+    <Project Path="tests/Verification/Verification.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,54 @@
+name: Package validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KEELMATRIX_NO_TELEMETRY: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  hosted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Validate library and clean package consumer
+        shell: pwsh
+        run: ./build/Validate.ps1
+
+  debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 25
+    steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 python3 zlib1g
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Validate library, clean package consumer and resource workloads
+        shell: bash
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/powershell" PowerShell --version 7.6.2 --configfile NuGet.config
+          "$RUNNER_TEMP/powershell/pwsh" -NoProfile -File ./build/Validate.ps1 -MeasureResources
