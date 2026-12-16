@@ -49,8 +49,12 @@ internal static class CoefficientRotation
         }
 
         token.ThrowIfCancellationRequested();
-        var rotated = RotateBlocks(input, frame, blocks, angle, token);
-        input.jpeg_finish_decompress();
+        var (rotated, reusesInput) = RotateBlocks(input, frame, blocks, angle, token);
+        if (!reusesInput)
+        {
+            input.jpeg_finish_decompress();
+        }
+
         token.ThrowIfCancellationRequested();
 
         output.Optimize_coding = true;
@@ -74,6 +78,13 @@ internal static class CoefficientRotation
 
         output.jpeg_finish_compress();
         token.ThrowIfCancellationRequested();
+        if (reusesInput)
+        {
+            // The compressor must finish using the borrowed coefficient arrays before the decoder releases them.
+            input.jpeg_finish_decompress();
+            token.ThrowIfCancellationRequested();
+        }
+
         var data = outputStream.ToArray();
         token.ThrowIfCancellationRequested();
         return new JpegRotationResult(data,
@@ -142,12 +153,14 @@ internal static class CoefficientRotation
         }
     }
 
-    private static jvirt_array<JBLOCK>[] RotateBlocks(
+    private static (jvirt_array<JBLOCK>[] Blocks, bool ReusesInput) RotateBlocks(
         jpeg_decompress_struct input, JpegFrame frame,
         jvirt_array<JBLOCK>[] source, JpegRotation angle, CancellationToken token)
     {
         var target = new jvirt_array<JBLOCK>[3];
         var quarterTurn = angle != JpegRotation.HalfTurn;
+        var reusesInput = false;
+        Span<short> coefficients = stackalloc short[64];
         Span<int> indices = stackalloc int[64];
         for (var index = 0; index < indices.Length; index++)
         {
@@ -170,14 +183,18 @@ internal static class CoefficientRotation
             var height = frame.Height / (8 * frame.VerticalSampling) * info.V_samp_factor;
             var targetWidth = quarterTurn ? height : width;
             var targetHeight = quarterTurn ? width : height;
-            target[component] = jpeg_common_struct.CreateBlocksArray(targetWidth, targetHeight);
+            var sameLayout = !quarterTurn || width == height;
+            target[component] = sameLayout ? source[component] : jpeg_common_struct.CreateBlocksArray(targetWidth, targetHeight);
+            reusesInput |= sameLayout;
 
-            // Hold one set of row references per component. Access allocates a wrapper array.
+            // Snapshot block references when source and destination share a grid. Every original
+            // block is transformed once, even after its position in the grid has been overwritten.
             var sourceRows = new JBLOCK[height][];
             for (var row = 0; row < height; row++)
             {
                 token.ThrowIfCancellationRequested();
-                sourceRows[row] = source[component].Access(row, 1)[0];
+                var sourceRow = source[component].Access(row, 1)[0];
+                sourceRows[row] = sameLayout ? (JBLOCK[])sourceRow.Clone() : sourceRow;
             }
 
             for (var y = 0; y < targetHeight; y++)
@@ -192,30 +209,35 @@ internal static class CoefficientRotation
                         JpegRotation.Clockwise270 => sourceRows[x][width - 1 - y],
                         _ => sourceRows[height - 1 - y][width - 1 - x],
                     };
-                    var block = destination[x];
                     for (var index = 0; index < indices.Length; index++)
                     {
                         var signedIndex = indices[index];
-                        if (signedIndex > 0)
+                        var value = original[Math.Abs(signedIndex) - 1];
+                        if (signedIndex < 0)
                         {
-                            block[index] = original[signedIndex - 1];
-                        }
-                        else
-                        {
-                            var value = original[-signedIndex - 1];
                             if (value == short.MinValue)
                             {
                                 throw new JpegRotationException(JpegRotationError.InvalidJpeg);
                             }
 
-                            block[index] = (short)-value;
+                            value = (short)-value;
                         }
+
+                        coefficients[index] = value;
                     }
+
+                    var block = sameLayout ? original : destination[x];
+                    for (var index = 0; index < coefficients.Length; index++)
+                    {
+                        block[index] = coefficients[index];
+                    }
+
+                    destination[x] = block;
                 }
             }
         }
 
-        return target;
+        return (target, reusesInput);
     }
 
     private sealed class StrictErrors(CappedJpegOutput? output = null) : jpeg_error_mgr
