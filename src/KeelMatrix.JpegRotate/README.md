@@ -8,7 +8,9 @@ Rotate supported JPEGs by 90, 180 or 270 degrees without re-quantizing their DCT
 > This project is currently under active development and has not yet
 > been released. The NuGet package is not available at this time.
 > Installation instructions are provided in anticipation of the first
-> public release.`KeelMatrix.JpegRotate` is a managed .NET 10 library for rotating JPEG data in memory. It returns a new baseline JPEG byte array and reports the dimensions, sampling and ICC-preservation status.
+> public release.
+
+`KeelMatrix.JpegRotate` is a managed .NET 10 library for rotating JPEG data in memory. It returns a new baseline JPEG byte array and reports the dimensions, sampling and ICC-preservation status.
 
 ## Installation (Coming Soon)
 
