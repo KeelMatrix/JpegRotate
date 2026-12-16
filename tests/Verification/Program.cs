@@ -54,21 +54,18 @@ switch (args)
             throw new InvalidDataException("Resource workload did not match the native reference.");
         }
 
-        using (var process = Process.GetCurrentProcess())
+        Console.WriteLine(JsonSerializer.Serialize(new
         {
-            Console.WriteLine(JsonSerializer.Serialize(new
-            {
-                os = RuntimeInformation.OSDescription,
-                arch = RuntimeInformation.ProcessArchitecture.ToString(),
-                runtime = RuntimeInformation.FrameworkDescription,
-                inputBytes = data.Length,
-                outputBytes = output.Length,
-                elapsedSeconds = timer.Elapsed.TotalSeconds,
-                peakWorkingBytes = process.PeakWorkingSet64,
-                cumulativeAllocatedBytes = allocated,
-                sha256 = actual,
-            }));
-        }
+            os = RuntimeInformation.OSDescription,
+            arch = RuntimeInformation.ProcessArchitecture.ToString(),
+            runtime = RuntimeInformation.FrameworkDescription,
+            inputBytes = data.Length,
+            outputBytes = output.Length,
+            elapsedSeconds = timer.Elapsed.TotalSeconds,
+            peakWorkingBytes = WorkerMemory.PeakWorkingBytes(),
+            cumulativeAllocatedBytes = allocated,
+            sha256 = actual,
+        }));
 
         break;
 
@@ -112,12 +109,42 @@ switch (args)
         }
 
         Console.WriteLine($"Mutation corpus: {accepted} accepted, {refused} refused.");
-        using (var process = Process.GetCurrentProcess())
-        {
-            Console.WriteLine(JsonSerializer.Serialize(new { peakWorkingBytes = process.PeakWorkingSet64 }));
-        }
+        Console.WriteLine(JsonSerializer.Serialize(new { peakWorkingBytes = WorkerMemory.PeakWorkingBytes() }));
         break;
 
     default:
         throw new ArgumentException("Expected symbols, resource, or corpus mode.");
+}
+
+internal static class WorkerMemory
+{
+    internal static long PeakWorkingBytes()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            // .NET does not fill Process.PeakWorkingSet64 on macOS.
+            const int self = 0;
+            if (GetRUsage(self, out var usage) != 0)
+            {
+                throw new InvalidOperationException($"getrusage failed with errno {Marshal.GetLastPInvokeError()}.");
+            }
+
+            return usage.PeakResidentBytes;
+        }
+
+        using var process = Process.GetCurrentProcess();
+        return process.PeakWorkingSet64;
+    }
+
+    [DllImport("libSystem.B.dylib", EntryPoint = "getrusage", SetLastError = true)]
+    private static extern int GetRUsage(int who, out DarwinResourceUsage usage);
+
+    // 64-bit Darwin rusage has two 16-byte timevals followed by fourteen 64-bit longs.
+    // ru_maxrss is the first long, measured in bytes on Darwin.
+    [StructLayout(LayoutKind.Explicit, Size = 144)]
+    private struct DarwinResourceUsage
+    {
+        [FieldOffset(32)]
+        internal long PeakResidentBytes;
+    }
 }
